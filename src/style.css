@@ -46,3 +46,10 @@ header{min-height:108px;display:flex;align-items:center;gap:8px}
 
 .delete-post{border:1px solid #a63a50;border-radius:9px;padding:7px 11px;background:#2a111b;color:#ff8292;font-size:11px;font-weight:700}
 .delete-post:active{transform:scale(.96)}
+
+.delete-post,.report-post{border:1px solid #a63a50;border-radius:9px;padding:7px 11px;background:#2a111b;color:#ff8292;font-size:11px;font-weight:700}
+.search-input{width:100%;padding:13px 14px;margin:4px 0 14px;border:1px solid #ffffff20;border-radius:12px;background:#17151d;color:#fff;font:13px 'DM Sans'}
+.search-results{display:grid;gap:8px;margin-bottom:16px}
+.search-user{display:flex;align-items:center;gap:10px;padding:10px;background:#17151d;border-radius:12px}
+.search-user span{flex:1;font-size:12px}.search-user small{display:block;color:#a99bbd;margin-top:3px}
+.search-user button{border:0;border-radius:9px;padding:8px 12px;background:#b18aff;color:#171020;font-weight:700}
