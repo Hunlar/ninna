@@ -208,6 +208,11 @@ app.delete('/api/posts/:id', async (req,res) => {
 async function authenticated(req) {
   const user=verifyInitData(req.body?.initData||req.get('x-telegram-init-data')||'');
   if(!user.id)throw new Error('Telegram kullanıcı kimliği bulunamadı.');
+  await ensureSchema();
+  await pool.query(
+    'INSERT INTO app_users (telegram_id, username, first_name, photo_url, last_seen_at) VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT (telegram_id) DO UPDATE SET username=EXCLUDED.username, first_name=EXCLUDED.first_name, photo_url=EXCLUDED.photo_url, last_seen_at=NOW()',
+    [String(user.id), user.username || null, user.first_name || '', user.photo_url || null]
+  );
   return user;
 }
 app.post('/api/posts/:id/like',async(req,res)=>{
