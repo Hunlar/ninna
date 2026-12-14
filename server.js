@@ -195,7 +195,7 @@ app.delete('/api/posts/:id', async (req,res) => {
   try {
     if (!pool) return res.status(503).json({error:'Gönderi veritabanı henüz bağlanmadı.'});
     const user=verifyInitData(req.body?.initData||req.get('x-telegram-init-data')||'');
-    const result=await pool.query('DELETE FROM app_posts WHERE id=$1 AND (author_id=$2 OR $2= '8658946296'::bigint) RETURNING id',[req.params.id,String(user.id)]);
+    const result=await pool.query('DELETE FROM app_posts WHERE id=$1 AND (author_id=$2 OR $2=$3) RETURNING id',[req.params.id,String(user.id),FOUNDER_ID]);
     if(!result.rowCount)return res.status(404).json({error:'Gönderi bulunamadı veya sana ait değil.'});
     return res.json({ok:true});
   } catch(error) {
