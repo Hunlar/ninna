@@ -1,4 +1,4 @@
-# NINNA — Telegram Social Mini App
+# Eltiler Media Müzik — Telegram Mini App
 
 React + Vite arayüzü ve Express sunucusundan oluşan başlangıç projesi.
 
