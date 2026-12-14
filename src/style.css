@@ -54,8 +54,8 @@ header{min-height:108px;display:flex;align-items:center;gap:8px}
 .search-user span{flex:1;font-size:12px}.search-user small{display:block;color:#a99bbd;margin-top:3px}
 .search-user button{border:0;border-radius:9px;padding:8px 12px;background:#b18aff;color:#171020;font-weight:700}
 
-/* Social camera brand emblem */
-.brand-emblem.social-emblem{width:52px;height:52px;padding:9px;border-radius:16px;background:linear-gradient(135deg,#7655ff 0%,#c13cba 48%,#ff8a45 100%);color:#fff;filter:drop-shadow(0 5px 12px #c13cba55);box-shadow:inset 0 0 0 1px #ffffff35}
-.brand-emblem.social-emblem svg{display:block;width:100%;height:100%}
-.brand-lockup>small{font-size:9px;letter-spacing:1.25px;color:#e5c7f3}
-@media(max-width:390px){.brand-emblem.social-emblem{width:43px;height:43px;padding:7px}}
+
+/* Kızıl Sancak çift başlı kurt amblemi */
+.brand-emblem.wolf-emblem{width:56px;height:56px;padding:4px;border-radius:14px;background:linear-gradient(145deg,#301018,#100b10);border:1px solid #a52b3d;color:#f04455;box-shadow:0 0 14px #a51e3540;filter:none}
+.brand-emblem.wolf-emblem svg{display:block;width:100%;height:100%}
+@media(max-width:390px){.brand-emblem.wolf-emblem{width:43px;height:43px;padding:3px}}
