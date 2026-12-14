@@ -45,6 +45,15 @@ async function ensureSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS app_notifications (
+      id BIGSERIAL PRIMARY KEY,
+      recipient_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
+      actor_id BIGINT REFERENCES app_users(telegram_id) ON DELETE SET NULL,
+      type TEXT NOT NULL,
+      message TEXT NOT NULL,
+      is_read BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS user_follows (
       follower_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
       following_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
@@ -88,6 +97,29 @@ app.post('/api/auth/telegram', async (req,res) => {
     return res.status(401).json({error:error.message || 'Giriş doğrulanamadı.'});
   }
 });
+
+app.post('/api/notifications', async (req,res) => {
+  try {
+    if (!pool) return res.status(503).json({error:'Bildirimler için veritabanı bağlantısı gerekli.'});
+    const user = verifyInitData(req.body?.initData || '');
+    await ensureSchema();
+    const result = await pool.query(
+      `SELECT n.id, n.type, n.message, n.is_read, n.created_at,
+              u.telegram_id AS actor_id, u.username AS actor_username, u.first_name AS actor_name, u.photo_url AS actor_photo
+       FROM app_notifications n
+       LEFT JOIN app_users u ON u.telegram_id=n.actor_id
+       WHERE n.recipient_id=$1
+       ORDER BY n.created_at DESC LIMIT 100`,
+      [String(user.id)]
+    );
+    await pool.query('UPDATE app_notifications SET is_read=TRUE WHERE recipient_id=$1 AND is_read=FALSE',[String(user.id)]);
+    return res.json({ok:true,notifications:result.rows});
+  } catch (error) {
+    console.error('Notification fetch error:', error);
+    return res.status(401).json({error:error.message || 'Bildirimler alınamadı.'});
+  }
+});
+
 app.get('/api/health', async (_req,res) => res.json({ok:true,app:'Eltiler Media Müzik',database:Boolean(pool)}));
 app.get('*', (_req,res) => res.sendFile(path.join(root,'dist','index.html')));
 app.listen(port, () => console.log(`Eltiler Media Müzik listening on ${port}`));
