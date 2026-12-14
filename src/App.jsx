@@ -15,9 +15,8 @@ export default function App(){
  const name=tgUser?.first_name||profileName||'Misafir', handle=tgUser?.username?'@'+tgUser.username:'@kullanici';
  useEffect(()=>{localStorage.setItem(STORE,JSON.stringify(posts))},[posts]);
  useEffect(()=>{localStorage.setItem('eltiler_likes',JSON.stringify(liked))},[liked]);
- useEffect(()=>()=>{if(fileUrl)URL.revokeObjectURL(fileUrl)},[fileUrl]);
  const reels=useMemo(()=>posts.filter(p=>p.kind==='video'||p.kind==='youtube'),[posts]);
- function pick(f){if(!f)return;setFile(f);setFileUrl(URL.createObjectURL(f));}
+ function pick(f){if(!f)return;if(f.size>4*1024*1024){alert('Bu prototipte dosya sınırı 4 MB. Kalıcı medya depolaması sonraki sunucu aşamasında bağlanacak.');return;}const reader=new FileReader();reader.onload=()=>{setFile(f);setFileUrl(String(reader.result));};reader.readAsDataURL(f);}
  function publish(){if(!draft.trim()&&!file&&!shortUrl.trim())return;let kind='note',media=null,yt=null;if(file){kind=file.type.startsWith('image/')?'image':file.type.startsWith('audio/')?'audio':'video';media=fileUrl;}else if(shortUrl.trim()){yt=youtubeId(shortUrl.trim());if(!yt){alert('Geçerli bir YouTube veya Shorts bağlantısı gir.');return;}kind='youtube';}
  const p={id:Date.now().toString(),name,handle,text:draft.trim(),kind,media,youtubeId:yt,likes:0,comments:[],created:Date.now()};setPosts(old=>[p,...old]);setDraft('');setFile(null);setFileUrl('');setShortUrl('');setTab('Akış');}
  function addComment(id){if(!comment.trim())return;setPosts(old=>old.map(p=>p.id===id?{...p,comments:[...p.comments,{id:Date.now(),name,text:comment.trim()}]}:p));setComment('');setCommentFor(null);}
