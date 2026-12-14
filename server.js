@@ -72,6 +72,35 @@ async function ensureSchema() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS app_posts_created_idx ON app_posts(created_at DESC);
+    CREATE TABLE IF NOT EXISTS post_likes (
+      post_id BIGINT NOT NULL REFERENCES app_posts(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(post_id,user_id)
+    );
+    CREATE TABLE IF NOT EXISTS post_comments (
+      id BIGSERIAL PRIMARY KEY,
+      post_id BIGINT NOT NULL REFERENCES app_posts(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
+      parent_id BIGINT REFERENCES post_comments(id) ON DELETE CASCADE,
+      text TEXT NOT NULL CHECK(length(text)<=2000),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS app_stories (
+      id BIGSERIAL PRIMARY KEY,
+      author_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
+      media TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW()+INTERVAL '24 hours'
+    );
+    CREATE TABLE IF NOT EXISTS post_reports (
+      id BIGSERIAL PRIMARY KEY,
+      post_id BIGINT NOT NULL REFERENCES app_posts(id) ON DELETE CASCADE,
+      reporter_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
+      reason TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(post_id,reporter_id)
+    );
     INSERT INTO app_users (telegram_id, username, first_name)
     VALUES (${FOUNDER_ID}, 'adsizbey06', 'Kızıl Sancak Team')
     ON CONFLICT (telegram_id) DO UPDATE SET username=EXCLUDED.username;
@@ -167,6 +196,58 @@ app.delete('/api/posts/:id', async (req,res) => {
   }
 });
 
+
+async function authenticated(req) {
+  const user=verifyInitData(req.body?.initData||req.get('x-telegram-init-data')||'');
+  if(!user.id)throw new Error('Telegram kullanıcı kimliği bulunamadı.');
+  return user;
+}
+app.post('/api/posts/:id/like',async(req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});const u=await authenticated(req);await ensureSchema();
+ const exists=await pool.query('SELECT 1 FROM post_likes WHERE post_id=$1 AND user_id=$2',[req.params.id,String(u.id)]);
+ if(exists.rowCount){await pool.query('DELETE FROM post_likes WHERE post_id=$1 AND user_id=$2',[req.params.id,String(u.id)]);return res.json({ok:true,liked:false});}
+ const owner=await pool.query('SELECT author_id FROM app_posts WHERE id=$1',[req.params.id]);if(!owner.rowCount)return res.status(404).json({error:'Gönderi bulunamadı.'});
+ await pool.query('INSERT INTO post_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[req.params.id,String(u.id)]);
+ if(String(owner.rows[0].author_id)!==String(u.id))await pool.query("INSERT INTO app_notifications(recipient_id,actor_id,type,message) VALUES($1,$2,'like',$3)",[String(owner.rows[0].author_id),String(u.id),'Gönderini beğendi.']);
+ return res.json({ok:true,liked:true});
+ }catch(e){return res.status(401).json({error:e.message||'Beğeni kaydedilemedi.'});}
+});
+app.post('/api/posts/:id/comments',async(req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});const u=await authenticated(req);await ensureSchema();const text=String(req.body?.text||'').trim();if(!text||text.length>2000)return res.status(400).json({error:'Yorum 1-2000 karakter olmalı.'});
+ const owner=await pool.query('SELECT author_id FROM app_posts WHERE id=$1',[req.params.id]);if(!owner.rowCount)return res.status(404).json({error:'Gönderi bulunamadı.'});
+ const parent=req.body?.parentId||null;const result=await pool.query('INSERT INTO post_comments(post_id,user_id,parent_id,text) VALUES($1,$2,$3,$4) RETURNING id::text,text,created_at',[req.params.id,String(u.id),parent,text]);
+ if(String(owner.rows[0].author_id)!==String(u.id))await pool.query("INSERT INTO app_notifications(recipient_id,actor_id,type,message) VALUES($1,$2,'comment',$3)",[String(owner.rows[0].author_id),String(u.id),'Gönderine yorum yaptı: '+text.slice(0,140)]);
+ return res.status(201).json({ok:true,comment:{...result.rows[0],name:u.first_name||'Kullanıcı',userId:String(u.id),parentId:parent}});
+ }catch(e){return res.status(401).json({error:e.message||'Yorum eklenemedi.'});}
+});
+app.post('/api/follow/:id',async(req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});const u=await authenticated(req);await ensureSchema();if(String(u.id)===String(req.params.id))return res.status(400).json({error:'Kendini takip edemezsin.'});
+ const target=await pool.query('SELECT 1 FROM app_users WHERE telegram_id=$1',[req.params.id]);if(!target.rowCount)return res.status(404).json({error:'Kullanıcı bulunamadı.'});
+ const prior=await pool.query('SELECT 1 FROM user_follows WHERE follower_id=$1 AND following_id=$2',[String(u.id),req.params.id]);
+ if(prior.rowCount){await pool.query('DELETE FROM user_follows WHERE follower_id=$1 AND following_id=$2',[String(u.id),req.params.id]);return res.json({ok:true,following:false});}
+ await pool.query('INSERT INTO user_follows(follower_id,following_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[String(u.id),req.params.id]);
+ await pool.query("INSERT INTO app_notifications(recipient_id,actor_id,type,message) VALUES($1,$2,'follow',$3)",[req.params.id,String(u.id),'Seni takip etmeye başladı.']);
+ return res.json({ok:true,following:true});
+ }catch(e){return res.status(401).json({error:e.message||'Takip işlemi başarısız.'});}
+});
+app.get('/api/users/search',async(req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});await ensureSchema();const q=String(req.query.q||'').replace(/^@/,'').trim();if(q.length<2)return res.json({ok:true,users:[]});
+ const r=await pool.query("SELECT telegram_id::text AS id,username,first_name,photo_url FROM app_users WHERE username ILIKE $1 OR first_name ILIKE $1 ORDER BY first_name LIMIT 30",['%'+q+'%']);return res.json({ok:true,users:r.rows});
+ }catch(e){return res.status(500).json({error:'Arama yapılamadı.'});}
+});
+app.post('/api/posts/:id/report',async(req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});const u=await authenticated(req);await ensureSchema();const reason=String(req.body?.reason||'Uygunsuz içerik').slice(0,300);await pool.query('INSERT INTO post_reports(post_id,reporter_id,reason) VALUES($1,$2,$3) ON CONFLICT(post_id,reporter_id) DO NOTHING',[req.params.id,String(u.id),reason]);return res.json({ok:true});}
+ catch(e){return res.status(401).json({error:e.message||'Şikâyet gönderilemedi.'});}
+});
+app.post('/api/stories',async(req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});const u=await authenticated(req);await ensureSchema();const media=req.body?.media;if(typeof media!=='string'||media.length>6*1024*1024||!/^data:(image|video)\//.test(media))return res.status(413).json({error:'Hikâye fotoğrafı/video geçersiz veya 5 MB sınırını aşıyor.'});
+ const r=await pool.query("INSERT INTO app_stories(author_id,media,caption) VALUES($1,$2,$3) RETURNING id::text,media,caption,created_at,expires_at",[String(u.id),media,String(req.body?.caption||'').slice(0,500)]);return res.status(201).json({ok:true,story:r.rows[0]});
+ }catch(e){return res.status(401).json({error:e.message||'Hikâye eklenemedi.'});}
+});
+app.get('/api/stories',async(_req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});await ensureSchema();const r=await pool.query("SELECT s.id::text,s.media,s.caption,s.created_at,s.expires_at,u.telegram_id::text AS author_id,u.first_name AS name,u.username FROM app_stories s JOIN app_users u ON u.telegram_id=s.author_id WHERE s.expires_at>NOW() ORDER BY s.created_at DESC LIMIT 100");return res.json({ok:true,stories:r.rows});}
+ catch(e){return res.status(500).json({error:'Hikâyeler yüklenemedi.'});}
+});
 app.post('/api/notifications', async (req,res) => {
   try {
     if (!pool) return res.status(503).json({error:'Bildirimler için veritabanı bağlantısı gerekli.'});
