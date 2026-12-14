@@ -185,6 +185,12 @@ app.post('/api/posts', async (req,res) => {
   }
 });
 
+app.patch('/api/posts/:id',async(req,res)=>{
+ try{if(!pool)return res.status(503).json({error:'Veritabanı bağlı değil.'});const u=await authenticated(req);await ensureSchema();const text=String(req.body?.text||'').trim();if(text.length>3000)return res.status(400).json({error:'Açıklama en fazla 3000 karakter olabilir.'});
+ const r=await pool.query('UPDATE app_posts SET text=$1,updated_at=NOW() WHERE id=$2 AND author_id=$3 RETURNING id::text,text',[text,req.params.id,String(u.id)]);
+ if(!r.rowCount)return res.status(404).json({error:'Gönderi bulunamadı veya sana ait değil.'});return res.json({ok:true,post:r.rows[0]});
+ }catch(e){return res.status(401).json({error:e.message||'Gönderi düzenlenemedi.'});}
+});
 app.delete('/api/posts/:id', async (req,res) => {
   try {
     if (!pool) return res.status(503).json({error:'Gönderi veritabanı henüz bağlanmadı.'});
