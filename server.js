@@ -34,6 +34,6 @@ app.post('/api/auth/telegram', (req,res) => {
     return res.json({ok:true,user:{id:user.id,first_name:user.first_name,username:user.username || null}});
   } catch (error) { return res.status(401).json({error:error.message}); }
 });
-app.get('/api/health', (_req,res) => res.json({ok:true,app:'NINNA'}));
+app.get('/api/health', (_req,res) => res.json({ok:true,app:'Eltiler Media Müzik'}));
 app.get('*', (_req,res) => res.sendFile(path.join(root,'dist','index.html')));
-app.listen(port, () => console.log(`NINNA listening on ${port}`));
+app.listen(port, () => console.log(`Eltiler Media Müzik listening on ${port}`));
