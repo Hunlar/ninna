@@ -25,3 +25,7 @@ header{min-height:108px;display:flex;align-items:center;gap:8px}
 .post-head .avatar{width:42px;height:42px}
 .profile-head .avatar.big{width:72px;height:72px}
 @media(max-width:390px){.brand-emblem{width:42px;height:42px}.profile-shortcut{width:36px;height:36px}.bell{display:none}.brand-sub{font-size:10px}.profile-cta{padding:9px;font-size:11px}}
+
+
+.follow-confirm{display:grid;gap:5px;margin:14px 0 3px;padding:13px 15px;border:1px solid #d52e49;border-radius:14px;background:linear-gradient(100deg,#3a111b,#1a1018);box-shadow:0 0 18px #e52d4b20}
+.follow-confirm b{font-size:13px;color:#fff}.follow-confirm small{font-size:11px;color:#e7b9c2}
