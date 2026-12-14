@@ -143,7 +143,9 @@ app.get('/api/posts', async (_req,res) => {
     if (!pool) return res.status(503).json({error:'Gönderi veritabanı henüz bağlanmadı.'});
     await ensureSchema();
     const result = await pool.query(
-      `SELECT p.id::text, p.text, p.kind, p.media, p.youtube_id AS "youtubeId", 0 AS likes, '[]'::json AS comments,
+      `SELECT p.id::text, p.text, p.kind, p.media, p.youtube_id AS "youtubeId",
+              (SELECT COUNT(*)::int FROM post_likes l WHERE l.post_id=p.id) AS likes,
+              COALESCE((SELECT json_agg(json_build_object('id',c.id::text,'name',cu.first_name,'text',c.text,'userId',c.user_id::text,'parentId',c.parent_id::text) ORDER BY c.created_at) FROM post_comments c JOIN app_users cu ON cu.telegram_id=c.user_id WHERE c.post_id=p.id),'[]'::json) AS comments,
               EXTRACT(EPOCH FROM p.created_at)*1000 AS created,
               u.telegram_id::text AS "authorId", u.first_name AS name,
               COALESCE('@'||u.username, '@kullanici') AS handle, u.photo_url AS "photoUrl"
