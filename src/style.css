@@ -43,3 +43,6 @@ header{min-height:108px;display:flex;align-items:center;gap:8px}
 .notification-item>i{width:8px;height:8px;border-radius:50%;background:#ff536d;box-shadow:0 0 10px #ff536d}
 .notification-empty{min-height:48vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:#ddd}
 .notification-empty small{font-size:12px;color:#9e92a4;max-width:240px;line-height:1.5}
+
+.delete-post{border:1px solid #a63a50;border-radius:9px;padding:7px 11px;background:#2a111b;color:#ff8292;font-size:11px;font-weight:700}
+.delete-post:active{transform:scale(.96)}
