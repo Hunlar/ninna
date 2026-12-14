@@ -14,7 +14,7 @@ const pool = process.env.DATABASE_URL ? new Pool({
   ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false }
 }) : null;
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '7mb' }));
 app.use(express.static(path.join(root, 'dist')));
 
 function verifyInitData(initData) {
@@ -61,6 +61,17 @@ async function ensureSchema() {
       PRIMARY KEY (follower_id, following_id),
       CHECK (follower_id <> following_id)
     );
+    CREATE TABLE IF NOT EXISTS app_posts (
+      id BIGSERIAL PRIMARY KEY,
+      author_id BIGINT NOT NULL REFERENCES app_users(telegram_id) ON DELETE CASCADE,
+      text TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL CHECK (kind IN ('note','image','video','audio','youtube')),
+      media TEXT,
+      youtube_id TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS app_posts_created_idx ON app_posts(created_at DESC);
     INSERT INTO app_users (telegram_id, username, first_name)
     VALUES (${FOUNDER_ID}, 'adsizbey06', 'Kızıl Sancak Team')
     ON CONFLICT (telegram_id) DO UPDATE SET username=EXCLUDED.username;
@@ -95,6 +106,64 @@ app.post('/api/auth/telegram', async (req,res) => {
   } catch (error) {
     console.error('Telegram auth/follow error:', error);
     return res.status(401).json({error:error.message || 'Giriş doğrulanamadı.'});
+  }
+});
+
+app.get('/api/posts', async (_req,res) => {
+  try {
+    if (!pool) return res.status(503).json({error:'Gönderi veritabanı henüz bağlanmadı.'});
+    await ensureSchema();
+    const result = await pool.query(
+      `SELECT p.id::text, p.text, p.kind, p.media, p.youtube_id AS "youtubeId",
+              EXTRACT(EPOCH FROM p.created_at)*1000 AS created,
+              u.telegram_id::text AS "authorId", u.first_name AS name,
+              COALESCE('@'||u.username, '@kullanici') AS handle, u.photo_url AS "photoUrl"
+       FROM app_posts p JOIN app_users u ON u.telegram_id=p.author_id
+       ORDER BY p.created_at DESC LIMIT 100`
+    );
+    return res.json({ok:true,posts:result.rows});
+  } catch (error) {
+    console.error('Posts list error:', error);
+    return res.status(500).json({error:'Gönderiler yüklenemedi.'});
+  }
+});
+
+app.post('/api/posts', async (req,res) => {
+  try {
+    if (!pool) return res.status(503).json({error:'Gönderi veritabanı henüz bağlanmadı.'});
+    const user = verifyInitData(req.body?.initData || '');
+    await ensureSchema();
+    await pool.query(
+      'INSERT INTO app_users (telegram_id, username, first_name, photo_url, last_seen_at) VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT (telegram_id) DO UPDATE SET username=EXCLUDED.username, first_name=EXCLUDED.first_name, photo_url=EXCLUDED.photo_url, last_seen_at=NOW()',
+      [String(user.id), user.username || null, user.first_name || '', user.photo_url || null]
+    );
+    const {text='',kind='note',media=null,youtubeId=null}=req.body||{};
+    if (!String(text).trim() && !media && !youtubeId) return res.status(400).json({error:'Boş gönderi yayınlanamaz.'});
+    if (!['note','image','video','audio','youtube'].includes(kind)) return res.status(400).json({error:'Geçersiz gönderi türü.'});
+    if (media && (typeof media!=='string' || media.length>5*1024*1024 || !/^data:(image|video|audio)\\//.test(media))) return res.status(413).json({error:'Medya dosyası geçersiz veya 5 MB sınırını aşıyor.'});
+    if (kind==='youtube' && !/^[A-Za-z0-9_-]{6,20}$/.test(String(youtubeId||''))) return res.status(400).json({error:'YouTube bağlantısı geçersiz.'});
+    const result=await pool.query(
+      `INSERT INTO app_posts(author_id,text,kind,media,youtube_id) VALUES($1,$2,$3,$4,$5)
+       RETURNING id::text, text, kind, media, youtube_id AS "youtubeId", EXTRACT(EPOCH FROM created_at)*1000 AS created`,
+      [String(user.id),String(text).trim(),kind,media,youtubeId]
+    );
+    return res.status(201).json({ok:true,post:{...result.rows[0],authorId:String(user.id),name:user.first_name||'Kullanıcı',handle:user.username?'@'+user.username:'@kullanici',photoUrl:user.photo_url||null}});
+  } catch (error) {
+    console.error('Post create error:',error);
+    return res.status(401).json({error:error.message||'Gönderi yayınlanamadı.'});
+  }
+});
+
+app.delete('/api/posts/:id', async (req,res) => {
+  try {
+    if (!pool) return res.status(503).json({error:'Gönderi veritabanı henüz bağlanmadı.'});
+    const user=verifyInitData(req.body?.initData||req.get('x-telegram-init-data')||'');
+    const result=await pool.query('DELETE FROM app_posts WHERE id=$1 AND author_id=$2 RETURNING id',[req.params.id,String(user.id)]);
+    if(!result.rowCount)return res.status(404).json({error:'Gönderi bulunamadı veya sana ait değil.'});
+    return res.json({ok:true});
+  } catch(error) {
+    console.error('Post delete error:',error);
+    return res.status(401).json({error:error.message||'Gönderi silinemedi.'});
   }
 });
 
